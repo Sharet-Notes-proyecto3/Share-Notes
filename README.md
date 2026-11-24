@@ -76,6 +76,7 @@ Share-Notes/
 ### 1. Requisitos Previos
 - **Node.js** v20 o superior
 - **MySQL Server** (ej. mediante XAMPP, Docker o servicio local en el puerto `3306`)
+- **Docker** y **Docker Compose** *(opcional, para ejecutar todos los servicios en contenedores)*
 
 ---
 
@@ -147,11 +148,47 @@ En la raíz del proyecto ejecuta:
 
 ---
 
+## 🐳 Ejecución con Docker
+
+El archivo `docker-compose.yml` orquesta los 5 servicios del sistema (`db`, `backend`, `frontend`, `ms-pdf` y `ms-email`). Todos los comandos deben ejecutarse desde la raíz del proyecto.
+
+> **Nota:** en instalaciones recientes de Docker (Compose V2) también puedes usar `docker compose` (sin guion) en lugar de `docker-compose`.
+
+### Comandos principales
+
+| Acción | Comando |
+|---|---|
+| Construir imágenes e iniciar por primera vez (o tras cambios en código/configuración) | `docker-compose up -d --build` |
+| Iniciar todos los contenedores en segundo plano (sin reconstruir) | `docker-compose up -d` |
+| Crear/actualizar tablas de la base de datos (primera vez o tras `down -v`) | `docker-compose exec backend node dist/config/migrate.js` |
+| Verificar estado y puertos activos | `docker-compose ps` |
+| Ver logs en tiempo real (todos los servicios) | `docker-compose logs -f` |
+| Ver logs de un servicio específico (`backend`, `db`, `frontend`, `ms-pdf`, `ms-email`) | `docker-compose logs -f backend` |
+| Reiniciar un servicio específico | `docker-compose restart backend` |
+| Detener y eliminar los contenedores (conserva los datos de MySQL y archivos) | `docker-compose down` |
+| Detener contenedores y eliminar volúmenes (reinicia la base de datos desde cero) | `docker-compose down -v` |
+
+### Puertos expuestos en Docker
+
+- **Frontend:** `http://localhost` (puerto `80`)
+- **Backend (API):** `http://localhost:3001/api` (puerto interno `3000`)
+- **Swagger UI (Docker):** `http://localhost:3001/api/docs`
+- **Health Check (Docker):** `http://localhost:3001/api/health`
+- **MySQL:** `localhost:3306`
+- **Microservicios (`ms-pdf`, `ms-email`):** accesibles solo en la red interna de Docker (`4001`, `4002`)
+
+> **Primera ejecución / reinicio de base de datos:** después de ejecutar `docker-compose up -d --build` por primera vez (o tras `docker-compose down -v`), ejecuta `docker-compose exec backend node dist/config/migrate.js` para asegurar que todas las tablas y el catálogo inicial existan en MySQL.
+
+> **Conflictos de puertos:** si un servicio local de MySQL ya utiliza el puerto `3306` en Windows, detén primero el servicio desde PowerShell como Administrador (`Get-Service *mysql*` y luego `net stop <NombreDelServicio>`, por ejemplo `net stop MySQL92`) antes de ejecutar `docker-compose up -d --build`.
+
+---
+
 ## 📖 Documentación Interactiva de la API (Swagger UI)
 
 Con el backend en ejecución, accede a la especificación completa e interactiva de endpoints:
 
-👉 **[http://localhost:3000/api/docs](http://localhost:3000/api/docs)**
+- **En local:** 👉 **[http://localhost:3000/api/docs](http://localhost:3000/api/docs)**
+- **Con Docker:** 👉 **[http://localhost:3001/api/docs](http://localhost:3001/api/docs)**
 
 ---
 

@@ -1,0 +1,158 @@
+# ==============================================================================
+# Share-Notes — Docker Compose
+# Orquesta: MySQL, Backend, ms-pdf, ms-email, Frontend
+# ==============================================================================
+
+services:
+
+  # ─────────────────────────────────────────────
+  # Base de datos MySQL
+  # ─────────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: sharenotes-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-123456}
+      MYSQL_DATABASE: ${DB_NAME:-sharenotes}
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./backend/seeds.sql:/docker-entrypoint-initdb.d/seeds.sql:ro
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-123456}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - sharenotes-net
+
+  # ─────────────────────────────────────────────
+  # Microservicio PDF (ms-pdf)
+  # ─────────────────────────────────────────────
+  ms-pdf:
+    build:
+      context: ./ms-pdf
+      dockerfile: Dockerfile
+    container_name: sharenotes-ms-pdf
+    restart: unless-stopped
+    environment:
+      PORT: 4001
+      NODE_ENV: ${NODE_ENV:-production}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-sharenotes-internal-secret-2026}
+      BACKEND_URL: http://backend:3000
+    expose:
+      - "4001"
+    networks:
+      - sharenotes-net
+
+  # ─────────────────────────────────────────────
+  # Microservicio Email (ms-email)
+  # ─────────────────────────────────────────────
+  ms-email:
+    build:
+      context: ./ms-email
+      dockerfile: Dockerfile
+    container_name: sharenotes-ms-email
+    restart: unless-stopped
+    environment:
+      PORT: 4002
+      NODE_ENV: ${NODE_ENV:-production}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-sharenotes-internal-secret-2026}
+      BACKEND_URL: http://backend:3000
+      # SMTP — descomenta y rellena para email real
+      # SMTP_HOST: smtp.gmail.com
+      # SMTP_PORT: 587
+      # SMTP_SECURE: "false"
+      # SMTP_USER: ${SMTP_USER}
+      # SMTP_PASS: ${SMTP_PASS}
+    expose:
+      - "4002"
+    networks:
+      - sharenotes-net
+
+  # ─────────────────────────────────────────────
+  # Backend (API REST — Node.js / TypeScript)
+  # ─────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sharenotes-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ms-pdf:
+        condition: service_started
+      ms-email:
+        condition: service_started
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost}
+      # Base de datos — apunta al servicio "db" dentro de Docker
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-123456}
+      DB_NAME: ${DB_NAME:-sharenotes}
+      DB_CONNECTION_LIMIT: 10
+      # JWT
+      JWT_SECRET: ${JWT_SECRET:-sharenotes_local_jwt_secret_2026_change_in_production}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      # Archivos
+      UPLOAD_DIR: uploads
+      MAX_FILE_SIZE_MB: 25
+      # Microservicios — nombres de servicio Docker
+      MS_PDF_URL: http://ms-pdf:4001
+      MS_EMAIL_URL: http://ms-email:4002
+      MS_TIMEOUT: 10000
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-sharenotes-internal-secret-2026}
+      # Rate limiting
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-5000}
+      AUTH_LIMIT_MAX: ${AUTH_LIMIT_MAX:-200}
+      UPLOAD_LIMIT_MAX: ${UPLOAD_LIMIT_MAX:-20}
+    ports:
+      - "3001:3000"
+    volumes:
+      - uploads_data:/app/uploads
+    networks:
+      - sharenotes-net
+
+  # ─────────────────────────────────────────────
+  # Frontend (React + Vite → Nginx)
+  # ─────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # URL del backend accesible desde el NAVEGADOR del usuario
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3001/api}
+    container_name: sharenotes-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - sharenotes-net
+
+# ==============================================================================
+# Volúmenes persistentes
+# ==============================================================================
+volumes:
+  db_data:
+    driver: local
+  uploads_data:
+    driver: local
+
+# ==============================================================================
+# Red interna compartida
+# ==============================================================================
+networks:
+  sharenotes-net:
+    driver: bridge
