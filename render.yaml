@@ -1,0 +1,85 @@
+# Render Blueprint: Backend + Microservicios (conectados a Aiven MySQL)
+services:
+  - type: web
+    name: sharenotes-ms-pdf
+    runtime: node
+    plan: free
+    rootDir: ms-pdf
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: sharenotes-shared
+
+  - type: web
+    name: sharenotes-ms-email
+    runtime: node
+    plan: free
+    rootDir: ms-email
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: sharenotes-shared
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+
+  - type: web
+    name: sharenotes-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: node dist/config/migrate.js
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: sharenotes-shared
+      - key: APP_PUBLIC_URL
+        sync: false
+      # Credenciales de Aiven MySQL
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: defaultdb
+      - key: DB_SSL
+        value: "true"
+      - key: DB_CONNECTION_LIMIT
+        value: "5"
+      # Seguridad JWT y microservicios
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MS_PDF_URL
+        fromService:
+          type: web
+          name: sharenotes-ms-pdf
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MS_EMAIL_URL
+        fromService:
+          type: web
+          name: sharenotes-ms-email
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MS_TIMEOUT
+        value: "30000"
+
+envVarGroups:
+  - name: sharenotes-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: INTERNAL_SERVICE_SECRET
+        generateValue: true

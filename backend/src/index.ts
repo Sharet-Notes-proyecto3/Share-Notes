@@ -34,6 +34,12 @@ import { checkMicroservicesHealth } from "./utils/microservicesClient";
 
 const app = express();
 const PORT = parseInt(process.env.PORT || "3000");
+const isProduction = process.env.NODE_ENV === "production";
+
+// Render y otros proxies inversos envían X-Forwarded-For; necesario para express-rate-limit v7
+if (isProduction || process.env.TRUST_PROXY === "true") {
+  app.set("trust proxy", 1);
+}
 
 // Seguridad
 app.use(helmet());
@@ -42,21 +48,16 @@ app.use(helmet());
 app.use(correlationMiddleware);
 
 // Configuración de CORS segura con exposición de headers de descarga (sin exponer ni permitir secretos internos a clientes públicos)
-const corsOrigin =
-  process.env.NODE_ENV === "production"
-    ? process.env.APP_PUBLIC_URL || "http://localhost:5173"
-    : "*";
+const publicOrigin = (process.env.APP_PUBLIC_URL || "http://localhost:5173").trim().replace(/\/+$/, "");
 
 app.use(
   cors({
-    origin: corsOrigin,
+    origin: isProduction ? publicOrigin : "*",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Correlation-ID"],
     exposedHeaders: ["Content-Disposition", "Content-Length", "X-Correlation-ID"],
   }),
 );
-
-const isProduction = process.env.NODE_ENV === "production";
 
 // Rate limiting listo para producción y configurable por .env
 app.use(

@@ -5,15 +5,24 @@ import logger from '../utils/logger';
 
 dotenv.config();
 
+// SSL requerido para MySQL gestionado en la nube (Aiven)
+const sslConfig =
+  process.env.DB_SSL === 'true'
+    ? process.env.DB_SSL_CA
+      ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n'), rejectUnauthorized: true }
+      : { rejectUnauthorized: false }
+    : undefined;
+
 const pool = mysql.createPool({
-  host:     process.env.DB_HOST     || '127.0.0.1',
-  port:     parseInt(process.env.DB_PORT || '3306'),
-  user:     process.env.DB_USER     || 'root',
+  host: process.env.DB_HOST || '127.0.0.1',
+  port: parseInt(process.env.DB_PORT || '3306'),
+  user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD ?? process.env.DB_PASS ?? '',
-  database: process.env.DB_NAME     || 'sharenotes',
+  database: process.env.DB_NAME || 'sharenotes',
+  ssl: sslConfig,
   waitForConnections: true,
-  connectionLimit:    parseInt(process.env.DB_CONNECTION_LIMIT || '10'),
-  queueLimit:         0,
+  connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10'),
+  queueLimit: 0,
   timezone: '+00:00',
 });
 

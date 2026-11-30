@@ -22,7 +22,7 @@ if (!internalSecret) {
 }
 const INTERNAL_SERVICE_SECRET = internalSecret;
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
 
 // Configurar CORS estricto para aceptar únicamente el origen del backend
 app.use(
