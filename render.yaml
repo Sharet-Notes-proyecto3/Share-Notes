@@ -38,8 +38,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm ci --include=dev && npm run build
-    preDeployCommand: node dist/config/migrate.js
-    startCommand: node dist/index.js
+    startCommand: node dist/config/migrate.js && node dist/index.js
     healthCheckPath: /api/health
     envVars:
       - fromGroup: sharenotes-shared
